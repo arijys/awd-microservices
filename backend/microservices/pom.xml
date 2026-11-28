@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    POM "agregateur" : il ne fait que regrouper les microservices Java.
+    - IntelliJ : clic droit sur ce fichier > "Add as Maven Project" importe les 5 services d'un coup.
+    - Maven : "mvn test" ou "mvn package" lance la commande sur tous les services depuis ce dossier.
+    Ce n'est PAS un parent : chaque service garde son propre parent spring-boot-starter-parent
+    et se lance toujours seul depuis son dossier (mvn spring-boot:run).
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <groupId>com.awd</groupId>
+    <artifactId>microservices</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>microservices (agregateur)</name>
+
+    <modules>
+        <module>eureka</module>
+        <module>candidat</module>
+        <module>job</module>
+        <module>gateway</module>
+        <module>canditature</module>
+    </modules>
+</project>
