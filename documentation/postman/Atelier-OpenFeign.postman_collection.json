@@ -1,0 +1,541 @@
+{
+  "info": {
+    "_postman_id": "50fe0bc0-4d93-4cff-bf61-985704933ab7",
+    "name": "Atelier OpenFeign - Candidat appelle Job",
+    "description": "Atelier Communication entre les microservices (OpenFeign).\nDemarrer Job (8082) et Candidat (8081), puis lancer la collection dans l'ordre (Run collection) : le dossier 0 cree les donnees dans Job et enregistre leurs id, utilises ensuite par Candidat.\nLe dossier 3 (facultatif) passe par l'API Gateway (8085).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "candidat",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "job",
+      "value": "http://localhost:8082"
+    },
+    {
+      "key": "gateway",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "categoryId",
+      "value": "1"
+    },
+    {
+      "key": "jobId1",
+      "value": "1"
+    },
+    {
+      "key": "jobId2",
+      "value": "2"
+    },
+    {
+      "key": "candidateId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "0 - Preparation dans Job (8082)",
+      "description": "Une categorie et deux jobs, directement dans le microservice Job.",
+      "item": [
+        {
+          "name": "Creer une categorie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('categoryId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{job}}/api/categories",
+              "host": [
+                "{{job}}"
+              ],
+              "path": [
+                "api",
+                "categories"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Software Development {{$timestamp}}\",\n  \"description\": \"Backend, frontend and mobile development jobs\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Creer le job 1 (disponible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('jobId1', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{job}}/api/jobs",
+              "host": [
+                "{{job}}"
+              ],
+              "path": [
+                "api",
+                "jobs"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Java Spring Boot Developer\",\n  \"description\": \"Build microservices with Spring Boot\",\n  \"available\": true,\n  \"date\": \"2026-11-28\",\n  \"categoryId\": {{categoryId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Creer le job 2 (non disponible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('jobId2', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{job}}/api/jobs",
+              "host": [
+                "{{job}}"
+              ],
+              "path": [
+                "api",
+                "jobs"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Web Developer\",\n  \"description\": \"Front-end development\",\n  \"available\": false,\n  \"date\": \"2026-11-28\",\n  \"categoryId\": {{categoryId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Verifier les jobs dans Job",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{job}}/api/jobs",
+              "host": [
+                "{{job}}"
+              ],
+              "path": [
+                "api",
+                "jobs"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1 - Scenario 1 : Candidat lit les jobs de Job",
+      "description": "Appels synchrones Candidat -> Job via le client Feign JobClient.",
+      "item": [
+        {
+          "name": "Lister les jobs depuis Candidat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const ids = pm.response.json().map(j => j.id);",
+                  "pm.test(\"Les jobs crees dans Job sont visibles depuis Candidat\", () => pm.expect(ids).to.include.members([Number(pm.collectionVariables.get(\"jobId1\")), Number(pm.collectionVariables.get(\"jobId2\"))]));",
+                  "pm.test(\"Format JobDTO (id, name, available)\", () => pm.expect(pm.response.json()[0]).to.have.all.keys(\"id\", \"name\", \"available\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates/jobs",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates",
+                "jobs"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Chercher un job par id depuis Candidat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Bon job\", () => pm.expect(pm.response.json().name).to.eql(\"Java Spring Boot Developer\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates/jobs/{{jobId1}}",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates",
+                "jobs",
+                "{{jobId1}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Job inexistant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates/jobs/999999",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates",
+                "jobs",
+                "999999"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2 - Scenario 2 : jobs favoris du candidat",
+      "description": "Les id des favoris sont stockes dans Candidat, leur detail est relu dans Job.",
+      "item": [
+        {
+          "name": "Creer un candidat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('candidateId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{candidat}}/api/candidates",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"Badia\",\n  \"lastname\": \"Abouhdid\",\n  \"email\": \"badia.{{$timestamp}}@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Ajouter le job 1 aux favoris",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Message de confirmation\", () => pm.expect(pm.response.text()).to.eql(\"Job saved as favorite successfully.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates/{{candidateId}}/favorite-jobs/{{jobId1}}",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates",
+                "{{candidateId}}",
+                "favorite-jobs",
+                "{{jobId1}}"
+              ]
+            },
+            "description": "Aucun body."
+          },
+          "response": []
+        },
+        {
+          "name": "Ajouter le job 2 aux favoris",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates/{{candidateId}}/favorite-jobs/{{jobId2}}",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates",
+                "{{candidateId}}",
+                "favorite-jobs",
+                "{{jobId2}}"
+              ]
+            },
+            "description": "Aucun body."
+          },
+          "response": []
+        },
+        {
+          "name": "Afficher les favoris",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const favs = pm.response.json();",
+                  "pm.test(\"Deux favoris\", () => pm.expect(favs.length).to.eql(2));",
+                  "pm.test(\"Detail relu dans Job\", () => pm.expect(favs.map(j => j.name)).to.include.members([\"Java Spring Boot Developer\", \"Web Developer\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates/{{candidateId}}/favorite-jobs",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates",
+                "{{candidateId}}",
+                "favorite-jobs"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Favori avec un job inexistant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Message Job not found\", () => pm.expect(pm.response.text()).to.include(\"Job not found with ID\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates/{{candidateId}}/favorite-jobs/999999",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates",
+                "{{candidateId}}",
+                "favorite-jobs",
+                "999999"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3 - Via l'API Gateway (facultatif)",
+      "description": "Meme appel, en passant par la Gateway de l'atelier 6 (route /candidat/**).",
+      "item": [
+        {
+          "name": "Jobs depuis Candidat, via la Gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates/jobs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates",
+                "jobs"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "realm": "Job_Board_Realm",
+  "displayName": "Job Board (AWD)",
+  "enabled": true,
+  "sslRequired": "external",
+  "accessTokenLifespan": 1800,
+  "clients": [
+    {
+      "clientId": "candidat-service",
+      "name": "Microservice Candidat",
+      "description": "Atelier Keycloak partie 1 : client du microservice Candidat (port 8081)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "candidat-service-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "implicitFlowEnabled": false,
+      "rootUrl": "http://localhost:8081",
+      "redirectUris": [
+        "http://localhost:8081/*",
+        "https://oauth.pstmn.io/v1/callback"
+      ],
+      "webOrigins": [
+        "+"
+      ]
+    },
+    {
+      "clientId": "gateway",
+      "name": "API Gateway",
+      "description": "Atelier Keycloak partie 2 : client de l'API Gateway (port 8085)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "gateway-secret",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "implicitFlowEnabled": false,
+      "rootUrl": "http://localhost:8085",
+      "baseUrl": "http://localhost:8085",
+      "adminUrl": "http://localhost:8085",
+      "redirectUris": [
+        "http://localhost:8085/*",
+        "https://oauth.pstmn.io/v1/callback"
+      ],
+      "webOrigins": [
+        "+"
+      ]
+    }
+  ],
+  "roles": {
+    "client": {
+      "candidat-service": [
+        {
+          "name": "user",
+          "description": "Lecture des candidats et gestion de ses jobs favoris",
+          "clientRole": true
+        },
+        {
+          "name": "admin",
+          "description": "Creation, modification et suppression des candidats et adresses",
+          "clientRole": true
+        }
+      ]
+    }
+  },
+  "users": [
+    {
+      "username": "ahmed",
+      "enabled": true,
+      "firstName": "Ahmed",
+      "lastName": "Admin",
+      "email": "ahmed@jobboard.local",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "ahmed123",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "candidat-service": [
+          "admin"
+        ]
+      }
+    },
+    {
+      "username": "amine",
+      "enabled": true,
+      "firstName": "Amine",
+      "lastName": "User",
+      "email": "amine@jobboard.local",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "amine123",
+          "temporary": false
+        }
+      ],
+      "clientRoles": {
+        "candidat-service": [
+          "user"
+        ]
+      }
+    }
+  ]
+}

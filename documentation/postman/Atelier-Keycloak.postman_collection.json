@@ -1,0 +1,818 @@
+{
+  "info": {
+    "_postman_id": "5b0f9f3e-2c41-4d7a-9a63-0d3c6b1e7a21",
+    "name": "Atelier Keycloak",
+    "description": "Atelier Keycloak - AWD : securite de Candidat (partie 1) et de l'API Gateway (partie 2).\n\nPrerequis : Keycloak (http://localhost:8080, realm Job_Board_Realm), Eureka, Candidat (8081), Gateway (8085).\nLancer la collection dans l'ordre (Run collection) : le dossier 0 recupere les tokens utilises ensuite.\n\nLes secrets et mots de passe des variables sont ceux du realm importe (backend/keycloak/realm). Si le realm a ete cree a la main, remplacer candidatClientSecret et gatewayClientSecret par les valeurs de l'onglet Credentials de chaque client.\n\nResultats attendus : sans token -> 401 ; token valide sans le role demande -> 403 ; sinon 200/201.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "keycloak",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "realm",
+      "value": "Job_Board_Realm"
+    },
+    {
+      "key": "candidat",
+      "value": "http://localhost:8081"
+    },
+    {
+      "key": "gateway",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "candidatClientSecret",
+      "value": "candidat-service-secret"
+    },
+    {
+      "key": "gatewayClientSecret",
+      "value": "gateway-secret"
+    },
+    {
+      "key": "ahmedPassword",
+      "value": "ahmed123"
+    },
+    {
+      "key": "aminePassword",
+      "value": "amine123"
+    },
+    {
+      "key": "tokenAhmed",
+      "value": ""
+    },
+    {
+      "key": "tokenAmine",
+      "value": ""
+    },
+    {
+      "key": "tokenGateway",
+      "value": ""
+    },
+    {
+      "key": "candidateId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "0 - Keycloak : obtenir les tokens",
+      "description": "Appels a l'endpoint token de Keycloak (token_endpoint de la configuration OpenID). Chaque requete enregistre l'access token dans une variable de la collection.",
+      "item": [
+        {
+          "name": "Token ahmed (admin) - password",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak}}"
+              ],
+              "path": [
+                "realms",
+                "{{realm}}",
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Partie 1 : grant type Password Credentials (option Direct access grants du client candidat-service). ahmed a le role admin.",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "candidat-service",
+                  "type": "text"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{candidatClientSecret}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "ahmed",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{ahmedPassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const accessToken = pm.response.json().access_token;",
+                  "pm.test(\"access_token recu\", () => pm.expect(accessToken).to.be.a('string'));",
+                  "pm.collectionVariables.set('tokenAhmed', accessToken);",
+                  "// Decode la partie centrale (payload) du JWT pour afficher les roles Keycloak",
+                  "function decodeJwt(token) {",
+                  "  let payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');",
+                  "  while (payload.length % 4) { payload += '='; }",
+                  "  return JSON.parse(CryptoJS.enc.Base64.parse(payload).toString(CryptoJS.enc.Utf8));",
+                  "}",
+                  "const claims = decodeJwt(accessToken);",
+                  "const roles = ((claims.resource_access || {})['candidat-service'] || {}).roles || [];",
+                  "console.log('tokenAhmed : iss=' + claims.iss + ', azp=' + claims.azp + ', roles candidat-service=' + JSON.stringify(roles));",
+                  "pm.test(\"Role admin sur candidat-service\", () => pm.expect(roles).to.include('admin'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token amine (user) - password",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak}}"
+              ],
+              "path": [
+                "realms",
+                "{{realm}}",
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Partie 1 : meme flux pour amine, qui a le role user.",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password",
+                  "type": "text"
+                },
+                {
+                  "key": "client_id",
+                  "value": "candidat-service",
+                  "type": "text"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{candidatClientSecret}}",
+                  "type": "text"
+                },
+                {
+                  "key": "username",
+                  "value": "amine",
+                  "type": "text"
+                },
+                {
+                  "key": "password",
+                  "value": "{{aminePassword}}",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const accessToken = pm.response.json().access_token;",
+                  "pm.test(\"access_token recu\", () => pm.expect(accessToken).to.be.a('string'));",
+                  "pm.collectionVariables.set('tokenAmine', accessToken);",
+                  "// Decode la partie centrale (payload) du JWT pour afficher les roles Keycloak",
+                  "function decodeJwt(token) {",
+                  "  let payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');",
+                  "  while (payload.length % 4) { payload += '='; }",
+                  "  return JSON.parse(CryptoJS.enc.Base64.parse(payload).toString(CryptoJS.enc.Utf8));",
+                  "}",
+                  "const claims = decodeJwt(accessToken);",
+                  "const roles = ((claims.resource_access || {})['candidat-service'] || {}).roles || [];",
+                  "console.log('tokenAmine : iss=' + claims.iss + ', azp=' + claims.azp + ', roles candidat-service=' + JSON.stringify(roles));",
+                  "pm.test(\"Role user sur candidat-service\", () => pm.expect(roles).to.include('user'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token gateway - client credentials",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{keycloak}}/realms/{{realm}}/protocol/openid-connect/token",
+              "host": [
+                "{{keycloak}}"
+              ],
+              "path": [
+                "realms",
+                "{{realm}}",
+                "protocol",
+                "openid-connect",
+                "token"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "gateway",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{gatewayClientSecret}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Partie 2 : grant type Client Credentials (option Service accounts roles du client gateway). Client Authentication : Basic Auth header (client id / client secret). Pas de scope. Le token appartient au compte de service du client, sans role sur candidat-service.",
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "client_credentials",
+                  "type": "text"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const accessToken = pm.response.json().access_token;",
+                  "pm.test(\"access_token recu\", () => pm.expect(accessToken).to.be.a('string'));",
+                  "pm.collectionVariables.set('tokenGateway', accessToken);",
+                  "// Decode la partie centrale (payload) du JWT pour afficher les roles Keycloak",
+                  "function decodeJwt(token) {",
+                  "  let payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');",
+                  "  while (payload.length % 4) { payload += '='; }",
+                  "  return JSON.parse(CryptoJS.enc.Base64.parse(payload).toString(CryptoJS.enc.Utf8));",
+                  "}",
+                  "const claims = decodeJwt(accessToken);",
+                  "const roles = ((claims.resource_access || {})['candidat-service'] || {}).roles || [];",
+                  "console.log('tokenGateway : iss=' + claims.iss + ', azp=' + claims.azp + ', roles candidat-service=' + JSON.stringify(roles));",
+                  "pm.test(\"Aucun role sur candidat-service\", () => pm.expect(roles).to.be.empty);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1 - Partie 1 : Candidat en direct (8081)",
+      "description": "Le microservice Candidat valide lui-meme le token (OAuth2 Resource Server).",
+      "item": [
+        {
+          "name": "Sans token -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actuator sans token -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/actuator/health",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "/actuator/** est public (permitAll dans SecurityConfig)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lister les candidats - ahmed (admin) -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAhmed}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer un candidat - amine (user) -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{candidat}}/api/candidates",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAmine}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Le role user permet de lire, pas de creer : @PreAuthorize(\"hasRole('admin')\").",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"Keycloak\",\n  \"lastname\": \"Amine\",\n  \"email\": \"amine.{{$timestamp}}@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 403 Forbidden\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer un candidat - ahmed (admin) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{candidat}}/api/candidates",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAhmed}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"Keycloak\",\n  \"lastname\": \"Ahmed\",\n  \"email\": \"ahmed.{{$timestamp}}@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201 Created\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('candidateId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lire ce candidat - amine (user) -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{candidat}}/api/candidates/{{candidateId}}",
+              "host": [
+                "{{candidat}}"
+              ],
+              "path": [
+                "api",
+                "candidates",
+                "{{candidateId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAmine}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2 - Partie 2 : via l'API Gateway (8085)",
+      "description": "La Gateway valide le token puis le transmet a Candidat, qui le revalide et applique ses roles.",
+      "item": [
+        {
+          "name": "Sans token -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Token client credentials (gateway) -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenGateway}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Resultat attendu de l'atelier : acces au microservice Candidat a travers la Gateway."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer un candidat - token gateway -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenGateway}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "La Gateway laisse passer (token valide) mais Candidat refuse : pas de role admin.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"Keycloak\",\n  \"lastname\": \"Gateway\",\n  \"email\": \"gateway.{{$timestamp}}@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 403 Forbidden\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Creer un candidat - ahmed (admin) -> 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{tokenAhmed}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"Keycloak\",\n  \"lastname\": \"ViaGateway\",\n  \"email\": \"ahmed.gateway.{{$timestamp}}@example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201 Created\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Job sans token -> 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/jobs/api/jobs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "jobs",
+                "api",
+                "jobs"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Toutes les routes de la Gateway sont protegees, pas seulement Candidat."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 401 Unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Gateway actuator sans token -> 200",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/actuator/health",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,241 @@
+# =====================================================================
+#  Atelier docker-compose : application multi-conteneurs Job Board (AWD)
+#
+#  Prerequis : generer les jars Java (une seule commande pour les 5 services) :
+#      cd microservices && mvn clean install -DskipTests
+#
+#  Lancer (depuis ce dossier backend/) :
+#      docker compose up -d --build      (construit les images puis demarre les conteneurs)
+#      docker compose ps                 (etat des conteneurs)
+#      docker compose logs -f gateway    (logs d'un service)
+#      docker compose down               (arret ; ajouter -v pour effacer la base MySQL)
+#
+#  Pousser les images sur Docker Hub :
+#      docker login
+#      docker compose build && docker compose push
+#  Le nom des images utilise la variable DOCKERHUB_USER : la definir dans un fichier .env
+#  a cote de ce fichier (voir .env.example), sinon "votre-username" est utilise.
+#
+#  Ports : les memes qu'en local (sans Docker), les collections Postman marchent sans changement.
+#      Eureka 8761 | Keycloak 8080 | Candidat 8081 | Job 8082 | Meeting 8083
+#      Notification 8084 | Gateway 8085 | Candidature 8086 | MySQL 3307 (cote machine)
+#
+#  Dans le reseau Docker, un service en appelle un autre par son NOM de service
+#  (http://eureka:8761, http://keycloak:8080, mysql:3306...) et non par localhost :
+#  dans un conteneur, localhost designe le conteneur lui-meme. Les variables "environment"
+#  ci-dessous remplacent donc les valeurs localhost des application.properties
+#  (ex. EUREKA_CLIENT_SERVICEURL_DEFAULTZONE remplace eureka.client.service-url.defaultZone),
+#  sans modifier les fichiers : le projet se lance toujours aussi sans Docker.
+# =====================================================================
+name: awd-jobboard
+
+services:
+
+  # ------------------------------------------------------------------
+  #  Infrastructure
+  # ------------------------------------------------------------------
+  eureka:
+    build: ./microservices/eureka
+    image: ${DOCKERHUB_USER:-votre-username}/awd-eureka:1.0
+    # KillerCoda tourne sur des machines amd64 : on construit toujours les images en amd64,
+    # meme depuis un Mac Apple Silicon (M1/M2/M3), sinon "exec format error" sur KillerCoda.
+    platform: linux/amd64
+    container_name: eureka
+    ports:
+      - "8761:8761"
+    # Les clients Eureka ne demarrent qu'une fois le serveur pret a les enregistrer
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8761/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    networks:
+      - jobboard-net
+
+  keycloak:
+    build: ./keycloak
+    image: ${DOCKERHUB_USER:-votre-username}/awd-keycloak:1.0
+    platform: linux/amd64
+    container_name: keycloak
+    restart: unless-stopped
+    environment:
+      # Compte administrateur de la console http://localhost:8080/admin (developpement uniquement)
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Accepte les en-tetes X-Forwarded-* : la console reste utilisable derriere le proxy
+      # HTTPS de KillerCoda (Traffic / Ports). Sans effet en local.
+      KC_PROXY_HEADERS: xforwarded
+    ports:
+      - "8080:8080"
+    networks:
+      - jobboard-net
+
+  mysql:
+    build: ./microservices/job/database
+    image: ${DOCKERHUB_USER:-votre-username}/awd-job-mysql:1.0
+    platform: linux/amd64
+    container_name: job-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      # 3307 cote machine : evite le conflit avec un MySQL local (XAMPP, WAMP...) deja sur 3306
+      - "3307:3306"
+    volumes:
+      - job-mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    networks:
+      - jobboard-net
+
+  # ------------------------------------------------------------------
+  #  Microservices metier
+  # ------------------------------------------------------------------
+  job:
+    build: ./microservices/job
+    image: ${DOCKERHUB_USER:-votre-username}/awd-job:1.0
+    platform: linux/amd64
+    container_name: job
+    restart: on-failure
+    ports:
+      - "8082:8082"
+    depends_on:
+      eureka:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka
+      # Profil "mysql" (application-mysql.properties) au lieu de H2, sur le conteneur mysql
+      SPRING_PROFILES_ACTIVE: mysql
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/job_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+    networks:
+      - jobboard-net
+
+  candidat:
+    build: ./microservices/candidat
+    image: ${DOCKERHUB_USER:-votre-username}/awd-candidat:1.0
+    platform: linux/amd64
+    container_name: candidat
+    restart: on-failure
+    ports:
+      - "8081:8081"
+    depends_on:
+      eureka:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      job:
+        condition: service_started
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka
+      # OpenFeign (client/JobClient) : adresse du microservice Job dans le reseau Docker
+      JOB_SERVICE_URL: http://job:8082
+      # Keycloak : l'emetteur (claim "iss") reste localhost:8080, car les tokens sont demandes
+      # depuis la machine (Postman) sur http://localhost:8080. Les cles publiques, elles, sont
+      # telechargees par le conteneur, donc via le nom du service : http://keycloak:8080.
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8080/realms/Job_Board_Realm
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/Job_Board_Realm/protocol/openid-connect/certs
+    networks:
+      - jobboard-net
+
+  candidature:
+    build: ./microservices/canditature
+    image: ${DOCKERHUB_USER:-votre-username}/awd-candidature:1.0
+    platform: linux/amd64
+    container_name: candidature
+    restart: on-failure
+    ports:
+      - "8086:8086"
+    depends_on:
+      eureka:
+        condition: service_healthy
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka
+    networks:
+      - jobboard-net
+
+  meeting:
+    build: ./microservices/meeting
+    image: ${DOCKERHUB_USER:-votre-username}/awd-meeting:1.0
+    platform: linux/amd64
+    container_name: meeting
+    restart: on-failure
+    ports:
+      - "8083:8083"
+    depends_on:
+      eureka:
+        condition: service_healthy
+    environment:
+      # Lu par src/eureka.js (eureka-js-client)
+      EUREKA_HOST: eureka
+      EUREKA_PORT: "8761"
+      PORT: "8083"
+    networks:
+      - jobboard-net
+
+  notification:
+    build: ./microservices/notification
+    image: ${DOCKERHUB_USER:-votre-username}/awd-notification:1.0
+    platform: linux/amd64
+    container_name: notification
+    restart: on-failure
+    ports:
+      - "8084:8084"
+    depends_on:
+      eureka:
+        condition: service_healthy
+    environment:
+      # Lu par app/eureka.py (py-eureka-client)
+      EUREKA_SERVER: http://eureka:8761/eureka/
+      PORT: "8084"
+    networks:
+      - jobboard-net
+
+  # ------------------------------------------------------------------
+  #  Point d'entree unique
+  # ------------------------------------------------------------------
+  gateway:
+    build: ./microservices/gateway
+    image: ${DOCKERHUB_USER:-votre-username}/awd-gateway:1.0
+    platform: linux/amd64
+    container_name: gateway
+    restart: on-failure
+    ports:
+      - "8085:8085"
+    depends_on:
+      eureka:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+      candidat:
+        condition: service_started
+      job:
+        condition: service_started
+      candidature:
+        condition: service_started
+      meeting:
+        condition: service_started
+      notification:
+        condition: service_started
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+      # Meme principe que Candidat : emetteur localhost:8080, cles publiques via keycloak:8080
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8080/realms/Job_Board_Realm
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/Job_Board_Realm/protocol/openid-connect/certs
+    networks:
+      - jobboard-net
+
+networks:
+  jobboard-net:
+    name: jobboard-net
+
+volumes:
+  job-mysql-data:

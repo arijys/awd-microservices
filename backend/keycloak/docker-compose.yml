@@ -1,0 +1,28 @@
+# =====================================================================
+#  Atelier Keycloak : serveur d'authentification sur http://localhost:8080
+#  Lancement (depuis ce dossier) : docker compose up -d
+#  Console d'administration : http://localhost:8080/admin  (admin / admin)
+#
+#  Au premier demarrage, le realm Job_Board_Realm est importe depuis ./realm :
+#  clients candidat-service et gateway, roles user/admin, utilisateurs ahmed et amine.
+#  L'import est ignore si le realm existe deja. Pour repartir de zero :
+#    docker compose down -v && docker compose up -d
+#  (Sans Docker : voir le README, section "Configurer Keycloak a la main".)
+# =====================================================================
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    container_name: keycloak-awd
+    command: start-dev --import-realm
+    environment:
+      # Compte administrateur de la console (developpement uniquement)
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./realm:/opt/keycloak/data/import:ro
+      - keycloak-data:/opt/keycloak/data
+
+volumes:
+  keycloak-data:

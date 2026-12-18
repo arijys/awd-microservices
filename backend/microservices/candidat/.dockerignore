@@ -1,0 +1,3 @@
+# Seul le jar genere par Maven est envoye au moteur Docker (contexte de build plus leger)
+*
+!target/*.jar

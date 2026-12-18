@@ -1,0 +1,18 @@
+# MySQL for the job microservice (profile "mysql").
+# Start:  docker compose up -d      Stop:  docker compose down      Reset data:  docker compose down -v
+# database/job_db.sql is run automatically on the FIRST start (empty data volume).
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: job-mysql
+    environment:
+      # Same credentials as application-mysql.properties: user root, empty password
+      MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+    ports:
+      - "3306:3306"
+    volumes:
+      - ./database/job_db.sql:/docker-entrypoint-initdb.d/job_db.sql:ro
+      - job-mysql-data:/var/lib/mysql
+
+volumes:
+  job-mysql-data:

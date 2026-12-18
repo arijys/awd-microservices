@@ -1,0 +1,730 @@
+{
+  "info": {
+    "_postman_id": "8f7bdb2f-46cf-462c-a88d-1b13d4b11916",
+    "name": "Atelier API Gateway",
+    "description": "Atelier 6 - AWD : toutes les requetes passent par l'API Gateway (http://localhost:8085).\n\nRoutes de la Gateway (filtre StripPrefix=1) :\n- /candidat/**     -> lb://candidat     (ex. /candidat/api/candidates -> /api/candidates)\n- /jobs/**         -> lb://job          (ex. /jobs/api/jobs -> /api/jobs)\n- /meeting/**      -> lb://meeting\n- /notification/** -> lb://notification\n- /candidature/**  -> lb://candidature\n\nLancer la collection dans l'ordre (Run collection) : les POST enregistrent les id utilises par les GET.\nL'en-tete de reponse X-Served-By indique l'instance choisie par le load balancer.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Affiche dans la console Postman l'instance qui a repondu (load balancing)",
+          "const servedBy = pm.response.headers.get('X-Served-By');",
+          "if (servedBy) { console.log(pm.info.requestName + ' -> ' + servedBy); }"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8085"
+    },
+    {
+      "key": "candidateId",
+      "value": "1"
+    },
+    {
+      "key": "categoryId",
+      "value": "1"
+    },
+    {
+      "key": "jobId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "0 - Gateway",
+      "description": "Etat de la Gateway et routes chargees.",
+      "item": [
+        {
+          "name": "Gateway - health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Gateway UP\", () => pm.expect(pm.response.json().status).to.eql(\"UP\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/actuator/health",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "actuator",
+                "health"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Gateway - routes chargees",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const ids = pm.response.json().map(r => r.route_id);",
+                  "console.log('Routes : ' + ids.join(', '));",
+                  "pm.test(\"Routes CANDIDAT et JOB presentes\", () => pm.expect(ids).to.include.members([\"CANDIDAT\", \"JOB\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/actuator/gateway/routes",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "actuator",
+                "gateway",
+                "routes"
+              ]
+            },
+            "description": "Avec le profil par defaut (dynamic-props). Ids en majuscules (CANDIDAT, JOB...)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "1 - Candidat (via Gateway)",
+      "description": "Microservice Candidat (Spring Boot, port 8081) atteint via /candidat/**.",
+      "item": [
+        {
+          "name": "Creer un candidat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Routee par le load balancer (en-tete X-Served-By)\", () => pm.response.to.have.header(\"X-Served-By\"));",
+                  "pm.collectionVariables.set('candidateId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstname\": \"Badia\",\n  \"lastname\": \"Abouhdid\",\n  \"email\": \"badia.{{$timestamp}}@example.com\",\n  \"address\": {\n    \"street\": \"Avenue Habib Bourguiba\",\n    \"houseNumber\": \"12B\",\n    \"zipCode\": \"1001\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Lister les candidats",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Routee par le load balancer (en-tete X-Served-By)\", () => pm.response.to.have.header(\"X-Served-By\"));",
+                  "pm.test(\"Reponse = tableau\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Recuperer un candidat par id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Bon candidat\", () => pm.expect(pm.response.json().id).to.eql(Number(pm.collectionVariables.get(\"candidateId\"))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates/{{candidateId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates",
+                "{{candidateId}}"
+              ]
+            },
+            "description": "Avec UNE seule instance de Candidat. Avec deux instances, chacune a sa propre base H2 en memoire : si le load balancer choisit l'autre instance que celle du POST, la reponse est 404."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2 - Job (via Gateway)",
+      "description": "Microservice Job (Spring Boot, port 8082) atteint via /jobs/**.",
+      "item": [
+        {
+          "name": "Creer une categorie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('categoryId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/jobs/api/categories",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "jobs",
+                "api",
+                "categories"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Software Development {{$timestamp}}\",\n  \"description\": \"Backend, frontend and mobile development jobs\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Creer une offre",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('jobId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{gateway}}/jobs/api/jobs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "jobs",
+                "api",
+                "jobs"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Java Spring Boot Developer\",\n  \"description\": \"Build microservices with Spring Boot\",\n  \"available\": true,\n  \"date\": \"2026-11-28\",\n  \"categoryId\": {{categoryId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Recuperer une offre par id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Routee par le load balancer (en-tete X-Served-By)\", () => pm.response.to.have.header(\"X-Served-By\"));",
+                  "pm.test(\"Bonne offre\", () => pm.expect(pm.response.json().name).to.eql(\"Java Spring Boot Developer\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/jobs/api/jobs/{{jobId}}",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "jobs",
+                "api",
+                "jobs",
+                "{{jobId}}"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Lister les offres",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Reponse = tableau\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/jobs/api/jobs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "jobs",
+                "api",
+                "jobs"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3 - Meeting (via Gateway)",
+      "description": "Microservice Meeting (Node.js, port 8083 [+ 9083]) atteint via /meeting/**.",
+      "item": [
+        {
+          "name": "Meeting - hello",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Routee par le load balancer (en-tete X-Served-By)\", () => pm.response.to.have.header(\"X-Served-By\"));",
+                  "pm.test(\"Message du microservice meeting\", () => pm.expect(pm.response.json().message).to.include(\"meeting\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/meeting/api/meetings/hello",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "meeting",
+                "api",
+                "meetings",
+                "hello"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4 - Notification (via Gateway)",
+      "description": "Microservice Notification (FastAPI, port 8084) atteint via /notification/**.",
+      "item": [
+        {
+          "name": "Notification - hello",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Routee par le load balancer (en-tete X-Served-By)\", () => pm.response.to.have.header(\"X-Served-By\"));",
+                  "pm.test(\"Message du microservice notification\", () => pm.expect(pm.response.json().message).to.include(\"notification\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/notification/api/notifications/hello",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "notification",
+                "api",
+                "notifications",
+                "hello"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5 - Candidature (via Gateway)",
+      "description": "Microservice Candidature (Spring Boot, port 8086) atteint via /candidature/**.",
+      "item": [
+        {
+          "name": "Candidature - hello",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Routee par le load balancer (en-tete X-Served-By)\", () => pm.response.to.have.header(\"X-Served-By\"));",
+                  "pm.test(\"Message du microservice 3\", () => pm.expect(pm.response.text()).to.include(\"microservice 3\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidature/mic3/candidature/hello",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidature",
+                "mic3",
+                "candidature",
+                "hello"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6 - Documentation OpenAPI (via Gateway)",
+      "description": "Sources du portail Swagger unifie http://localhost:8085/swagger-ui.html",
+      "item": [
+        {
+          "name": "OpenAPI Candidat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const doc = pm.response.json();",
+                  "pm.test(\"Titre Candidat\", () => pm.expect(doc.info.title).to.eql(\"Candidat Microservice API\"));",
+                  "pm.test(\"Serveur = Gateway\", () => pm.expect(doc.servers[0].url).to.eql(pm.collectionVariables.get(\"gateway\") + \"/candidat\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidat/v3/api-docs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "v3",
+                "api-docs"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "OpenAPI Job",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const doc = pm.response.json();",
+                  "pm.test(\"Titre Job\", () => pm.expect(doc.info.title).to.eql(\"Job Microservice API\"));",
+                  "pm.test(\"Serveur = Gateway\", () => pm.expect(doc.servers[0].url).to.eql(pm.collectionVariables.get(\"gateway\") + \"/jobs\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/jobs/v3/api-docs",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "jobs",
+                "v3",
+                "api-docs"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "Swagger UI - liste des sources",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const names = pm.response.json().urls.map(u => u.name);",
+                  "pm.test(\"Candidat et Job dans le portail\", () => pm.expect(names).to.include.members([\"Candidat\", \"Job\"]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/v3/api-docs/swagger-config",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "v3",
+                "api-docs",
+                "swagger-config"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7 - Load balancing (questions 2.b et 3)",
+      "description": "Lancer 2 instances de Candidat (8081 et 9081), puis executer ce dossier avec le Runner (Iterations = 10). La console Postman et l'en-tete X-Served-By montrent l'instance choisie :\n- atelier.loadbalancer.candidat.random=false : alternance reguliere 8081, 9081, 8081... (Round Robin)\n- atelier.loadbalancer.candidat.random=true  : ordre irregulier (Random)\nMeeting (8083 et 9083) reste en Round Robin dans les deux cas.",
+      "item": [
+        {
+          "name": "LB - Candidat",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Routee par le load balancer (en-tete X-Served-By)\", () => pm.response.to.have.header(\"X-Served-By\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidat/actuator/info",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "actuator",
+                "info"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        },
+        {
+          "name": "LB - Meeting",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Routee par le load balancer (en-tete X-Served-By)\", () => pm.response.to.have.header(\"X-Served-By\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/meeting/health",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "meeting",
+                "health"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8 - Bonus Circuit Breaker",
+      "description": "Gateway lancee avec \"-Dspring-boot.run.profiles=dynamic-props,circuit-breaker\". Arreter Candidat puis envoyer cette requete plusieurs fois : reponse de repli, puis cause = CallNotPermittedException quand le circuit est OPEN.",
+      "item": [
+        {
+          "name": "CB - Candidat (arrete)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Statut 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (!Array.isArray(body)) { console.log('Repli : ' + JSON.stringify(body)); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{gateway}}/candidat/api/candidates",
+              "host": [
+                "{{gateway}}"
+              ],
+              "path": [
+                "candidat",
+                "api",
+                "candidates"
+              ]
+            },
+            "description": ""
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
